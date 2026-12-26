@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Learn watercolor by practising on simulated wet paper. Eight exercises that measure your work and tell you what to change.">
+<title>Watercolor Lab</title>
+<meta name="theme-color" content="#a9b2b0">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div id="app">
+  <aside id="rail">
+    <section id="path">
+      <h1>Watercolor Lab</h1>
+      <p class="lede">Practise on wet paper you can see into. Then do it on the real thing.</p>
+      <button type="button" class="free" id="free"><b>Free painting</b><span>An empty sheet, no rules</span></button>
+      <div id="levels"></div>
+      <p class="fine">Each skill has three dots. Score 80 or more on a fresh sheet to fill one. The last dot has to be done without the Wetness view and without Undo, as on real paper.</p>
+    </section>
+    <section id="lesson" hidden>
+      <button type="button" class="link" id="back">← All lessons</button>
+      <p class="tag" id="lTag"></p>
+      <h2 id="lTitle"></h2>
+      <p class="skill" id="lSkill"></p>
+      <div class="actions">
+        <button type="button" class="primary" id="start">Start</button>
+        <button type="button" id="watch">Watch example</button>
+        <button type="button" id="setup">Set up my brush</button>
+      </div>
+      <div id="result" aria-live="polite" hidden></div>
+      <ol id="lSteps"></ol>
+      <h3>What to watch</h3><p id="lLook"></p>
+      <h3>Why it matters</h3><p id="lWhy"></p>
+      <h3>If it goes wrong</h3><dl id="lFaults"></dl>
+      <div class="real"><h3>On real paper</h3><p id="lReal"></p></div>
+    </section>
+  </aside>
+
+  <main>
+    <div id="bar">
+      <div class="group">
+        <button type="button" id="wetness" aria-pressed="false" title="Colour the sheet by how wet it is (W)">Wetness</button>
+        <button type="button" id="tilt" aria-pressed="false" title="Prop up the board so water runs down (T)">Tilt board</button>
+      </div>
+      <div class="group seg" role="group" aria-label="Speed of time">
+        <button type="button" data-speed="0" title="Pause the water (Space)">Pause</button>
+        <button type="button" data-speed="1">1×</button>
+        <button type="button" data-speed="4">4×</button>
+      </div>
+      <div class="group">
+        <button type="button" id="dry" title="Let everything dry at once">Dry it</button>
+        <button type="button" id="undo" title="Back to before the last stroke, with the paper as wet as it was (Ctrl+Z)">Undo</button>
+        <button type="button" id="fresh">New sheet</button>
+        <button type="button" id="save">Save picture</button>
+        <label class="pick" id="paperPick">Paper <select id="paper"></select></label>
+      </div>
+      <button type="button" class="primary" id="check" hidden>Check my work</button>
+    </div>
+
+    <div id="stage">
+      <div id="sheet">
+        <canvas id="paint" aria-label="Watercolor paper. Paint with a mouse, pen or finger."></canvas>
+        <svg id="over" viewBox="0 0 1024 768" aria-hidden="true"><g id="guides"></g><g id="cursor" hidden><circle id="cRing"/><line id="cFlat"/><path id="cLoad"/></g></svg>
+        <p id="note" role="status" hidden></p>
+        <div id="legend" hidden>
+          <p id="under"></p>
+          <ul><li class="puddle">Puddle</li><li class="wet">Shiny</li><li class="damp">Damp</li><li class="dry">Dry</li></ul>
+        </div>
+      </div>
+    </div>
+
+    <div id="tray">
+      <div class="tools">
+        <div class="seg" role="group" aria-label="What the brush does">
+          <button type="button" data-tool="paint" title="Paint (P)">Paint</button>
+          <button type="button" data-tool="water" title="Brush with clean water (C)">Clean water</button>
+          <button type="button" data-tool="lift" title="Damp, thirsty brush that takes paint off (L)">Lift</button>
+        </div>
+        <div class="seg" role="group" aria-label="Brush shape">
+          <button type="button" data-shape="round">Round</button>
+          <button type="button" data-shape="flat">Flat</button>
+        </div>
+      </div>
+      <div class="paints">
+        <div id="pans" role="group" aria-label="Paints"></div>
+        <div id="well"><i id="puddle"></i><p id="recipe"></p></div>
+      </div>
+      <div class="sliders">
+        <label>Water <output id="oWater"></output><input type="range" id="sWater" min="0" max="1" step="0.01"></label>
+        <label>Paint <output id="oStrength"></output><input type="range" id="sStrength" min="0" max="1" step="0.01"></label>
+        <label>Size <output id="oSize"></output><input type="range" id="sSize" min="3" max="70" step="1"></label>
+      </div>
+    </div>
+  </main>
+</div>
+
+<dialog id="ask">
+  <h2>Start a new sheet?</h2>
+  <p>The painting on the paper now will be gone. Save a picture first if you want to keep it.</p>
+  <form method="dialog"><button value="save">Save picture</button><button value="cancel">Keep painting</button><button value="go" class="primary">New sheet</button></form>
+</dialog>
+<p id="fail" role="alert" hidden></p>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

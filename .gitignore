@@ -1,0 +1,9 @@
+# Generated
+node_modules/
+tools/out/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
