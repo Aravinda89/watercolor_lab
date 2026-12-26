@@ -20,7 +20,7 @@ export class Studio {
     this.watch = []; this.time = 0; this.log = []; this.used = 0;                             // time in steps; used = share of the brush load gone
   }
   pick(change) { Object.assign(this.brush, structuredClone(change)); }
-  newSheet(paper) { if (paper && paper !== this.sim.kind) this.sim.setPaper(paper); else this.sim.clear(); this.time = 0; this.log = []; this.segs = []; this.pen = null; this.level(false); this.sim.dryer = 1; }
+  newSheet(paper, tape = null) { this.sim.tape(tape); if (paper && paper !== this.sim.kind) this.sim.setPaper(paper); else this.sim.clear(); this.time = 0; this.log = []; this.segs = []; this.pen = null; this.level(false); this.sim.dryer = 1; }
   /** Prop the board up so that water runs down the sheet, or lay it flat. */
   level(tilted) { this.sim.tilt = tilted ? [0, 0.03] : [0, 0]; }
   get tilted() { return this.sim.tilt[1] > 0; }
@@ -28,7 +28,8 @@ export class Studio {
   // ---- strokes ------------------------------------------------------------------------------------------------
   /** pressure 0..1 from a pen, or null for a mouse or finger. */
   down(x, y, pressure = null) {
-    const b = this.brush, at = this.sim.wetAt(x, y); this.sim.save(); this.used = 0;
+    const b = this.brush, [x0, y0, x1, y1] = this.sim.inside, at = this.sim.wetAt(clamp(x, x0 + 6, x1 - 6), clamp(y, y0 + 6, y1 - 6));   // a stroke may begin on the tape
+    this.sim.save(); this.used = 0;
     this.pen = { x, y, p: pressure, gone: 0, angle: 0, turned: false, r: this.#radius(pressure, 0, 0) };
     this.note = { t: this.time, tool: b.tool, shape: b.shape, size: b.size, water: b.water, strength: b.strength, mix: { ...b.mix }, stage: at.stage, watch: this.watch.map(([a, c]) => this.sim.wetAt(a, c, 7).stage), x, y, box: [x, y, x, y] }; this.log.push(this.note);
   }
@@ -36,7 +37,7 @@ export class Studio {
     const p = this.pen; if (!p) return; const dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy); if (d < 0.75) { p.p = pressure; return; }
     const b = this.brush, dir = Math.atan2(dy, dx);
     if (!p.turned) { p.angle = dir; p.turned = true; } else { let turn = dir - p.angle; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); p.angle += turn * clamp(d / b.size, 0.05, 1); }
-    p.gone += d; const r = this.#radius(pressure, p.gone, d); this.used += d / (30 * b.size * (0.6 + 0.8 * b.water));
+    p.gone += d; const r = this.#radius(pressure, p.gone, d); this.used += d / ((240 + 24.5 * b.size) * (0.6 + 0.8 * b.water));   // a small brush holds more for its width than a big one
     this.segs.push({ x0: p.x, y0: p.y, x1: x, y1: y, r0: p.r, r1: r, film: this.film, angle: p.angle }); p.x = x; p.y = y; p.r = r; p.p = pressure; p.moved = true;
     const k = this.note.box; k[0] = Math.min(k[0], x); k[1] = Math.min(k[1], y); k[2] = Math.max(k[2], x); k[3] = Math.max(k[3], y);
   }
@@ -65,6 +66,9 @@ export class Studio {
     return painted || (live && steps > 0);
   }
   undo() { this.pen = null; this.segs = []; const ok = this.sim.undo(); if (ok) { const n = this.log.pop(); if (n) this.time = n.t; } return ok; }
+  /** Start of a step in a painting: `back` returns to this moment. The diary starts afresh. */
+  keep() { this.sim.keep(); this.log = []; this.kept = this.time; }
+  back() { this.pen = null; this.segs = []; this.log = []; this.time = this.kept; this.level(false); this.sim.back(); }
   /** Let everything dry at the normal pace, all at once. For tests; the page does the same a bit per frame. */
   dryNow(max = 40000) { for (let n = 0; this.sim.active && n < max; n += 200) { this.sim.step(200); this.time += 200; this.sim.probeNow(); if (this.sim.active && !this.sim.film) this.sim.finishDrying(); } }
 }
@@ -87,6 +91,8 @@ export class Hand {
   *wait(frames) { for (let i = 0; i < frames; i++) yield; }
   /** Wait until the paper at a point has reached a stage. Yields 'wait' so the page may speed the clock up. */
   *until(stage, x, y, max = 9000) { for (let i = 0; i < max; i++) { if (i % 8 === 0 && this.studio.sim.wetAt(x, y, 8).stage === stage) return; yield 'wait'; } }
+  /** The same, but as fast as the graphics chip can: between the steps of a painting. */
+  *dry() { while (this.studio.sim.active) yield 'dry'; }
   *untilDry(max = 9000) { for (let i = 0; i < max && this.studio.sim.active; i++) yield 'wait'; }
 }
 

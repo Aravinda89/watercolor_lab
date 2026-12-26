@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Learn watercolor by practising on simulated wet paper. Eight exercises that measure your work and tell you what to change.">
+<meta name="description" content="Learn watercolor by practising on simulated wet paper. Eight exercises and a step-by-step painting that measure your work and tell you what to change.">
 <title>Watercolor Lab</title>
 <meta name="theme-color" content="#a9b2b0">
 <link rel="icon" href="data:,">
@@ -27,16 +27,18 @@
       <p class="tag" id="lTag"></p>
       <h2 id="lTitle"></h2>
       <p class="skill" id="lSkill"></p>
-      <div class="actions">
+      <div class="actions" id="actions">
         <button type="button" class="primary" id="start">Start</button>
         <button type="button" id="watch">Watch example</button>
         <button type="button" id="setup">Set up my brush</button>
       </div>
       <div id="result" aria-live="polite" hidden></div>
+      <figure id="lPic" hidden><img width="640" height="480" alt=""><figcaption></figcaption></figure>
       <ol id="lSteps"></ol>
-      <h3>What to watch</h3><p id="lLook"></p>
-      <h3>Why it matters</h3><p id="lWhy"></p>
-      <h3>If it goes wrong</h3><dl id="lFaults"></dl>
+      <div id="uses" hidden><h3>Skills it uses</h3><div id="lUses"></div></div>
+      <div><h3>What to watch</h3><p id="lLook"></p></div>
+      <div><h3>Why it matters</h3><p id="lWhy"></p></div>
+      <div><h3>If it goes wrong</h3><dl id="lFaults"></dl></div>
       <div class="real"><h3>On real paper</h3><p id="lReal"></p></div>
     </section>
   </aside>
@@ -76,6 +78,7 @@
 
     <div id="tray">
       <div class="tools">
+        <div class="seg" id="ready" role="group" aria-label="Brushes ready for this step" title="Brushes ready for this step. B changes to the next one" hidden></div>
         <div class="seg" role="group" aria-label="What the brush does">
           <button type="button" data-tool="paint" title="Paint (P)">Paint</button>
           <button type="button" data-tool="water" title="Brush with clean water (C)">Clean water</button>

@@ -6,6 +6,7 @@
 //   D0 D1  paint settled on the paper
 //   P   x height of the paper surface (0 hollow, 1 peak), y slow variation in how easily water runs
 //   Q   water leaving each cell this step: left, right, up, down
+// uIn is the part of the sheet that is not under masking tape (x0, y0, x1, y1): nothing gets out of it, and the brush does not mark outside it.
 
 const HEAD = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
@@ -36,10 +37,10 @@ void main(){
 }`;
 
 export const FLUX_FS = `${HEAD}
-uniform sampler2D W,P; uniform float uRough,uFlow; uniform vec2 uTilt; uniform ivec2 uDim; out vec4 o;
+uniform sampler2D W,P; uniform float uRough,uFlow; uniform vec2 uTilt; uniform ivec4 uIn; out vec4 o;
 float h,H,run;
 float go(ivec2 c,vec2 dir){
-  ivec2 n=c+ivec2(dir); if(n.x<0||n.y<0||n.x>=uDim.x||n.y>=uDim.y) return 0.;
+  ivec2 n=c+ivec2(dir); if(n.x<uIn.x||n.y<uIn.y||n.x>=uIn.z||n.y>=uIn.w) return 0.;
   vec4 w=texelFetch(W,n,0); vec2 p=texelFetch(P,n,0).xy;
   float down=dot(uTilt,dir);
   float wet=smoothstep(0.,.03,w.x), damp=smoothstep(.3,.8,w.y);
@@ -63,7 +64,7 @@ layout(location=0) out vec4 oW; layout(location=1) out vec4 oF0; layout(location
 `;
 
 export const STEP_FS = `${HEAD}
-uniform sampler2D W,F0,F1,D0,D1,P,Q; uniform ivec2 uDim;
+uniform sampler2D W,F0,F1,D0,D1,P,Q; uniform ivec4 uIn;
 uniform float uDiff,uGrain,uEvap,uEdge,uDampDry;
 uniform vec4 uSpread0,uSpread1,uGran0,uGran1,uStain0,uStain1;
 ${OUT5}
@@ -83,7 +84,7 @@ void main(){
   int back[4]=int[4](1,0,3,2);
   for(int i=0;i<4;i++){
     ivec2 n=c+dir[i];
-    if(n.x<0||n.y<0||n.x>=uDim.x||n.y>=uDim.y){ blur+=w.z; continue; }
+    if(n.x<uIn.x||n.y<uIn.y||n.x>=uIn.z||n.y>=uIn.w){ blur+=w.z; continue; }
     vec4 wn=texelFetch(W,n,0); blur+=wn.z;
     if(h<=0.&&wn.x<=0.) continue;
     vec2 pn=texelFetch(P,n,0).xy; float run=mix(.5,1.4,.5*(p.y+pn.y)), qi=texelFetch(Q,n,0)[back[i]];
@@ -118,7 +119,7 @@ void main(){
 // The brush. It levels the film under it towards its own wetness: a wet brush gives water, a thirsty one takes it.
 export const BRUSH_FS = `${HEAD}
 uniform sampler2D W,F0,F1,D0,D1,P; uniform vec4 uSeg[24]; uniform vec4 uTip[24]; uniform int uCount,uTool; uniform bool uFlat;
-uniform vec4 uCol0,uCol1,uStain0,uStain1; uniform float uFilm;
+uniform vec4 uCol0,uCol1,uStain0,uStain1; uniform float uFilm; uniform ivec4 uIn;
 ${OUT5}
 float hash1(float n){ return fract(sin(n)*43758.5453); }
 void main(){
@@ -141,10 +142,11 @@ void main(){
     touch=max(touch,smoothstep(.02,.12,w.x));
     float k=cover*mix(1.,touch,dry); if(k>m){ m=k; film=fi; }
   }
+  if(c.x<uIn.x||c.y<uIn.y||c.x>=uIn.z||c.y>=uIn.w) m=0.;
   if(m>0.){
     float h=w.x,fresh=w.w;
     if(uTool==2){                                             // lift: a clean, damp, thirsty brush that rubs and soaks up
-      vec4 u0=d0*m*(.10*(1.-.92*uStain0)+.15*fresh),u1=d1*m*(.10*(1.-.92*uStain1)+.15*fresh); d0-=u0; d1-=u1; f0+=u0; f1+=u1;
+      vec4 u0=d0*m*(.20*(1.-.92*uStain0)+.15*fresh),u1=d1*m*(.20*(1.-.92*uStain1)+.15*fresh); d0-=u0; d1-=u1; f0+=u0; f1+=u1;
       f0*=1.-.38*m; f1*=1.-.38*m; h=mix(h,.10,.5*m);
     } else {
       float dh=(film-h)*.9*m;                                  // one pass gives nearly all, so a quick stroke is as strong as a slow one

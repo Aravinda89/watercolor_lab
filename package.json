@@ -1,8 +1,8 @@
 {
   "name": "watercolor-lab",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "Learn watercolor by practising on simulated wet paper, with exercises that measure your work.",
+  "description": "Learn watercolor by practising on simulated wet paper, with exercises and a practice painting that measure your work.",
   "type": "module",
   "scripts": {
     "serve": "node tools/serve.mjs",

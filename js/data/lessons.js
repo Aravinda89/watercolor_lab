@@ -29,7 +29,7 @@ const TARGETS = [{ lemon: 3, phthalo: 1 }, { rose: 1, ultra: 1 }, { ultra: 1, si
 const fills = (sheet, box) => sheet.cover(inset(box, 10));
 const inLines = (sheet, box) => { const s = sheet.spill(box); return ['Inside the lines', grade(s, 0.12, 0.015), s > 0.04 ? 'Paint went over the outline. Slow down near the edge and let the brush stop just before it.' : 'Your edges sit neatly on the outline.']; };
 
-export const LEVELS = [{ name: 'Water', lessons: ['strength', 'flat', 'graded'] }, { name: 'Edges and timing', lessons: ['soften', 'wetwet'] }, { name: 'Layers and texture', lessons: ['glaze', 'drybrush'] }, { name: 'Colour', lessons: ['match'] }];
+export const LEVELS = [{ name: 'Water', lessons: ['strength', 'flat', 'graded'] }, { name: 'Edges and timing', lessons: ['soften', 'wetwet'] }, { name: 'Layers and texture', lessons: ['glaze', 'drybrush'] }, { name: 'Colour', lessons: ['match'] }, { name: 'Paintings', lessons: ['sea', 'hills', 'pear', 'lake'] }];   // paintings are in paintings.js
 
 export const LESSONS = {
   strength: {

@@ -1,8 +1,9 @@
 // Technique sheets: paints every effect the simulation should show, and saves pictures to tools/out/.
 //
-//   npm run sheet                            all scenes, side by side
+//   npm run sheet                            all technique scenes, side by side
 //   npm run sheet -- --only=timing,layers    some of them
 //   npm run sheet -- --paper=rough           smooth, cold or rough
+//   npm run sheet -- --only=hills --keep     a practice painting after every step; --keep also replaces the pictures the page shows (img/)
 //   npm run sheet -- --speed                 only measure how fast the simulation runs
 //
 // Look at these after changing js/shaders.js, js/sim.js or js/pigments.js.
@@ -10,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { openPage } from './page.mjs';
 import { ROOT } from './static.mjs';
+import { PAINTINGS } from '../js/data/paintings.js';
 
 const arg = (k, d) => { const a = process.argv.find((x) => x.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : d; };
 const paper = arg('paper', 'cold'), OUT = path.join(ROOT, 'tools', 'out'); fs.mkdirSync(OUT, { recursive: true });
@@ -59,6 +61,8 @@ const SCENES = {
   },
 };
 
+for (const id of Object.keys(PAINTINGS)) SCENES[id] = `async ({ s, h, play }) => { const { PAINTINGS } = await import('/js/data/paintings.js'), P = PAINTINGS.${id}; s.newSheet(P.paper, P.frame); for (const [i, st] of P.steps.entries()) { play(st.demo(h)); s.level(false); s.dryNow(); await mid('${id}-' + (i + 1)); } }`;
+
 /** One hidden page with a studio, a hand and a player. */
 async function open() {
   const o = await openPage({ width: 1024, height: 768, at: 'tools/blank.html' });
@@ -80,12 +84,12 @@ if (process.argv.includes('--speed')) {
     h.pick({ tool: 'water', shape: 'flat', size: 70, water: 0.8 }); play((function* () { for (let y = 60; y < 760; y += 120) yield* h.stroke([[20, y], [1000, y]], 60); })());
     s.sim.wetAt(5, 5); const t = performance.now(); s.sim.step(1500); s.sim.wetAt(5, 5); return `${e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''}\nwhole sheet wet: ${Math.round(1.5e6 / (performance.now() - t))} steps a second (120 needed)`;
   })); await o.shut();
-} else await Promise.all(arg('only', Object.keys(SCENES).join(',')).split(',').map(async (name) => {
+} else await Promise.all(arg('only', Object.keys(SCENES).filter((k) => !PAINTINGS[k]).join(',')).split(',').map(async (name) => {
   // The canvas hands over its own pixels: a browser screenshot of it took over 30 s.
   const o = await open(), shoot = (n, url) => fs.writeFileSync(path.join(OUT, `${n}.png`), Buffer.from(url.split(',')[1], 'base64'));
   if (!o.errors.length) {
-    await o.page.exposeFunction('shoot', shoot);
-    await o.page.evaluate(`(async () => { window.mid = async (n, wetness = false) => { const t = performance.now(); kit.s.sim.draw(wetness); await shoot(n, document.querySelector('#c').toDataURL()); spent.picture += performance.now() - t; }; await (${SCENES[name]})(kit); await mid('${name}'); })()`).catch((e) => o.errors.push(e.message));
+    await o.page.exposeFunction('shoot', shoot); await o.page.exposeFunction('keep', (n, url) => { if (process.argv.includes('--keep')) { fs.mkdirSync(path.join(ROOT, 'img'), { recursive: true }); fs.writeFileSync(path.join(ROOT, 'img', `${n}.jpg`), Buffer.from(url.split(',')[1], 'base64')); } });
+    await o.page.evaluate(`(async () => { window.mid = async (n, wetness = false) => { const t = performance.now(); kit.s.sim.draw(wetness); const c = document.querySelector('#c'), k = document.createElement('canvas'), g = k.getContext('2d'); k.width = 640; k.height = 480; g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, 640, 480); await shoot(n, c.toDataURL()); if (/-\\d$/.test(n)) await keep(n, k.toDataURL('image/jpeg', 0.86)); /* both copies before the first await: after it the canvas is empty */ spent.picture += performance.now() - t; }; await (${SCENES[name]})(kit); await mid('${name}'); })()`).catch((e) => o.errors.push(e.message));
     const sp = await o.page.evaluate(() => ({ ...window.spent, steps: window.kit.s.time })); console.log(`${name}: ${((Date.now() - t0) / 1000).toFixed(1)} s (painting ${(sp.paint / 1000).toFixed(1)}, drying ${(sp.dry / 1000).toFixed(1)}, pictures ${(sp.picture / 1000).toFixed(1)}; ${sp.steps} steps)`);
   }
   errors.push(...o.errors.map((e) => `${name}: ${e}`)); await o.shut();

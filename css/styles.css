@@ -18,7 +18,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 button.primary:hover:not(:disabled) { background: #1d3786; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
-#app { display: grid; grid-template-columns: 336px minmax(0, 1fr); height: 100dvh; }
+#app { display: grid; grid-template: minmax(0, 1fr) / 336px minmax(0, 1fr); height: 100dvh; }
 
 /* ---- lessons ---- */
 #rail { background: var(--panel); overflow-y: auto; padding: 22px 22px 28px; }
@@ -37,12 +37,15 @@ h3 { font-size: 17px; font-weight: 700; margin-top: 18px; }
 .fine { color: var(--soft); font-size: 15px; margin-top: 18px; }
 .link { border: 0; background: none; padding: 0; color: var(--accent); min-height: 32px; font-weight: 500; }
 .tag { color: var(--soft); margin-top: 8px; }
-.skill { font-size: 18px; margin: 6px 0 14px; }
+.skill { font-size: 18px; margin: 6px 0 14px; } .skill[hidden] + .actions { margin-top: 12px; }
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .actions .primary { grid-column: 1 / 3; min-height: 42px; }
 #lSteps { margin-top: 18px; padding-left: 22px; } #lSteps li { margin-bottom: 7px; padding-left: 3px; } #lSteps li::marker { font-weight: 700; color: var(--accent); }
 #lFaults dt { font-weight: 500; margin-top: 6px; } #lFaults dd { margin: 0; color: var(--soft); }
 .real { margin-top: 20px; padding: 13px 15px 14px; background: #fff; border: 1px solid var(--line); border-radius: 8px; } .real h3 { margin: 0 0 3px; }
+#lPic { margin: 16px 0 0; } #lPic img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 4px; background: #fff; } #lPic figcaption { color: var(--soft); font-size: 15px; margin-top: 4px; }
+#lUses { display: grid; gap: 6px; margin-top: 6px; } #lUses .go { margin: 0; min-height: 0; padding: 7px 12px; } #lUses .dots { grid-row: 1; }
+#result .actions { margin: 4px 0 12px; grid-template-columns: 1fr; } #result .actions .primary { grid-column: 1; }
 #result { margin-top: 14px; padding: 14px 15px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
 .score { display: flex; align-items: baseline; gap: 10px; } .score b { font-size: 40px; line-height: 1; font-weight: 800; } .score .dots { margin-left: auto; align-self: center; }
 .score.good b { color: var(--good); } .next { margin: 8px 0 10px; font-weight: 500; }
@@ -63,7 +66,7 @@ main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0
 #sheet.tilted { box-shadow: 0 1px 2px rgb(20 30 35 / .35), 0 26px 34px rgb(20 30 35 / .34); }
 canvas { display: block; width: 100%; aspect-ratio: 4 / 3; touch-action: none; cursor: none; } #sheet.busy canvas { cursor: default; }
 #over { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 4 / 3; pointer-events: none; overflow: visible; }
-.line { fill: none; stroke: #5d666b; stroke-width: 1.4; opacity: .75; } .word { font-size: 19px; fill: #4d575c; }
+.line { fill: none; stroke: #5d666b; stroke-width: 1.4; opacity: .75; } .word { font-size: 19px; fill: #4d575c; } .pencil { fill: none; stroke: #5d666b; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; opacity: .55; } .tape { fill: #ddd3b4; fill-rule: evenodd; stroke: #b9ad8a; stroke-width: 1; }
 #cRing, #cFlat { fill: none; stroke: #17232b; stroke-width: 1.6; opacity: .75; } #cFlat { stroke-width: 5; stroke-linecap: round; opacity: .45; } #cLoad { fill: none; stroke: var(--accent); stroke-width: 4; stroke-linecap: round; }
 #note { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 6px 14px; border-radius: 6px; pointer-events: none; white-space: nowrap; }
 #legend { position: absolute; left: 12px; bottom: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; justify-content: space-between; background: rgb(243 245 244 / .94); padding: 6px 12px; border-radius: 6px; pointer-events: none; }

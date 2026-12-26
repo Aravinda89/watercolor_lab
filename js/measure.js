@@ -25,10 +25,14 @@ function totals(of) {
   return (b) => { const [x0, y0, x1, y1] = box(b), n = (x1 - x0) * (y1 - y0); return n > 0 ? (t[y1 * W1 + x1] - t[y0 * W1 + x1] - t[y1 * W1 + x0] + t[y0 * W1 + x0]) / n : 0; };
 }
 
+/** What the check of a painting step gets. now and before: Sim.readColour after and before the step. */
+export const stepViews = (now, before, log) => ({ layer: new Sheet(now, before), sheet: new Sheet(now), log, get lifted() { return new Sheet(before, now); } });
+
 /** A dry sheet. All boxes are [x0, y0, x1, y1] in cells. "Tone" is optical density: 0 bare paper, about 0.3 a middle tone, over 1 very dark. */
 export class Sheet {
-  constructor(px) {
-    const d = (i, c) => Math.max(0, -Math.log10(Math.max(px[i * 4 + c], 1e-4) / PAPER[c]));
+  /** px: what Sim.readColour gives. under: the same from before the last layer; then every tone is that of the new layer alone (colour stays that of the sheet). */
+  constructor(px, under = null) {
+    const full = (p, i, c) => Math.max(0, -Math.log10(Math.max(p[i * 4 + c], 1e-4) / PAPER[c])), d = under ? (i, c) => Math.max(0, full(px, i, c) - full(under, i, c)) : (i, c) => full(px, i, c);
     this.density = new Float32Array(DIM.w * DIM.h); for (let i = 0; i < this.density.length; i++) this.density[i] = Math.max(d(i, 0), d(i, 1), d(i, 2));
     this.tone = totals((i) => this.density[i]); this.cover = totals((i) => (this.density[i] > 0.035 ? 1 : 0));
     const ch = [0, 1, 2].map((c) => totals((i) => px[i * 4 + c])), dc = [0, 1, 2].map((c) => totals((i) => d(i, c)));
@@ -52,6 +56,22 @@ export class Sheet {
     }
     return { width: median(widths), strips: widths.length };
   }
+  /**
+   * The edge of a shape that lies below a line y = line(x), as in a hill. Looks up to `reach` cells above and below the line.
+   * width: cells from 80% to 20% of the tone. off: how far the edge is from the line (above is negative). share: how much of the length has paint at all.
+   */
+  edge(line, x0, x1, reach = 90) {
+    const widths = [], offs = []; let n = 0;
+    for (let x = x0; x + 16 <= x1; x += 16) {
+      n++; const at = []; for (let d = reach; d > -reach; d -= 2) { let t = 0; for (let i = 0; i < 16; i += 2) { const y = Math.round(line(x + i)) + d; t += this.tone([x + i, y - 2, x + i + 2, y]); } at.push(t / 8); }
+      const body = median([...at].sort((a, b) => b - a).slice(0, 25)); if (body < 0.04) continue;
+      let last = -1, first = at.length; at.forEach((v, i) => { if (v > body * 0.8) last = i; }); for (let i = last; i < at.length; i++) if (at[i] < body * 0.2) { first = i; break; }
+      widths.push((first - last) * 2); offs.push(reach - (first + last));
+    }
+    return { width: median(widths), off: median(offs), wander: median(offs.map(Math.abs)), share: n ? widths.length / n : 0 };
+  }
+  /** Average of a measure (say this.tone) in a band that follows a line, from d0 to d1 cells below it. */
+  along(of, line, d0, d1, x0, x1) { const v = []; for (let x = x0; x + 8 <= x1; x += 8) { const y = line(x + 4); v.push(of([x, y + d0, x + 8, y + d1])); } return mean(v); }
   /** Share of a painted patch that is pale halo rather than solid colour: near 0 for a crisp shape, over 0.6 for a soft one. */
   softness([x0, y0, x1, y1]) {
     const v = this.tiles([x0, y0, x1, y1], Math.round((x1 - x0) / 6), Math.round((y1 - y0) / 6)).flat(), top = [...v].sort((a, b) => b - a)[Math.floor(v.length * 0.01)] || 0, any = v.filter((t) => t > top * 0.12).length, solid = v.filter((t) => t > top * 0.55).length;

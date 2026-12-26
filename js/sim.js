@@ -28,7 +28,7 @@ export class Sim {
     this.q = this.#target(1, gl.RGBA32F); this.paper = this.#target(1, gl.RGBA16F, DIM.w, DIM.h, true); this.colour = this.#target(1, gl.RGBA16F, DIM.w, DIM.h, true);
     this.probeT = this.#target(1, gl.RGBA32F, PW, PH); this.grid = new Float32Array(PW * PH * 4); this.pbo = gl.createBuffer(); this.fence = null;
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.pbo); gl.bufferData(gl.PIXEL_PACK_BUFFER, this.grid.byteLength, gl.STREAM_READ); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-    this.saved = []; this.pool = [];
+    this.saved = []; this.pool = []; this.kept = null; this.inside = [0, 0, DIM.w, DIM.h];
     this.tilt = [0, 0]; this.dryer = 1; this.seed = 1; this.setPaper('cold');
   }
 
@@ -64,7 +64,7 @@ export class Sim {
     samplers.forEach((s, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, values[s]); gl.uniform1i(at[s].loc, i); });
     for (const [key, u] of Object.entries(at)) {
       if (u.type === gl.SAMPLER_2D) continue; const v = values[key]; if (v === undefined) throw new Error(`Shader "${name}" needs ${key}`);
-      if (u.type === gl.FLOAT) gl.uniform1f(u.loc, v); else if (u.type === gl.INT || u.type === gl.BOOL) gl.uniform1i(u.loc, v); else if (u.type === gl.INT_VEC2) gl.uniform2iv(u.loc, v);
+      if (u.type === gl.FLOAT) gl.uniform1f(u.loc, v); else if (u.type === gl.INT || u.type === gl.BOOL) gl.uniform1i(u.loc, v); else if (u.type === gl.INT_VEC4) gl.uniform4iv(u.loc, v);
       else if (u.type === gl.FLOAT_VEC2) gl.uniform2fv(u.loc, v); else if (u.type === gl.FLOAT_VEC3) gl.uniform3fv(u.loc, v); else gl.uniform4fv(u.loc, v);
     }
     if (rect) { gl.enable(gl.SCISSOR_TEST); gl.scissor(rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]); }
@@ -74,6 +74,8 @@ export class Sim {
   #swap() { [this.a, this.b] = [this.b, this.a]; }
 
   // ---- the sheet ----------------------------------------------------------------------------------------------
+  /** Masking tape round a picture: [x0, y0, x1, y1] is what stays free, null takes the tape off. Only for a dry sheet. */
+  tape(box) { this.inside = box ? [...box] : [0, 0, DIM.w, DIM.h]; }
   setPaper(kind) { this.kind = kind; this.#run('paper', this.paper, { uSize: PAPERS[kind].size, uSeed: this.seed }); this.clear(); }
   clear() {
     const gl = this.gl;
@@ -94,7 +96,7 @@ export class Sim {
     for (let at = 0; at < segs.length; at += 24) {
       const some = segs.slice(at, at + 24), S = new Float32Array(96), T = new Float32Array(96);
       some.forEach((s, i) => { S.set([s.x0, s.y0, s.x1, s.y1], i * 4); T.set([s.r0, s.r1, s.film, s.angle ?? 0], i * 4); const r = Math.max(s.r0, s.r1) + 40; this.#grow(Math.min(s.x0, s.x1) - r, Math.min(s.y0, s.y1) - r, Math.max(s.x0, s.x1) + r, Math.max(s.y0, s.y1) + r); });
-      this.#run('brush', this.b, { ...this.#state(this.a), P: this.paper.tex[0], uSeg: S, uTip: T, uCount: some.length, uTool: tool, uFlat: flat ? 1 : 0, uFilm: 0, uCol0: colour.slice(0, 4), uCol1: colour.slice(4), ...this.#stain() }, this.rect);
+      this.#run('brush', this.b, { ...this.#state(this.a), P: this.paper.tex[0], uSeg: S, uTip: T, uCount: some.length, uTool: tool, uFlat: flat ? 1 : 0, uFilm: 0, uIn: this.inside, uCol0: colour.slice(0, 4), uCol1: colour.slice(4), ...this.#stain() }, this.rect);
       this.#swap();
     }
   }
@@ -103,10 +105,10 @@ export class Sim {
   /** Let time pass. */
   step(n = 1) {
     if (!this.rect) return;
-    const v = (k) => PIGMENTS.map((p) => p[k]), pap = PAPERS[this.kind], P = this.paper.tex[0], uDim = [DIM.w, DIM.h];
-    const fixed = { P, Q: this.q.tex[0], uDim, uDiff: 0.095, uGrain: 0.014, uEvap: 0.00016 * this.dryer, uEdge: 9, uDampDry: 0.00034 * this.dryer, ...this.#stain(), uSpread0: v('spread').slice(0, 4), uSpread1: v('spread').slice(4), uGran0: v('gran').slice(0, 4), uGran1: v('gran').slice(4) };
+    const v = (k) => PIGMENTS.map((p) => p[k]), pap = PAPERS[this.kind], P = this.paper.tex[0], uIn = this.inside;
+    const fixed = { P, Q: this.q.tex[0], uIn, uDiff: 0.095, uGrain: 0.014, uEvap: 0.00016 * this.dryer, uEdge: 9, uDampDry: 0.00034 * this.dryer, ...this.#stain(), uSpread0: v('spread').slice(0, 4), uSpread1: v('spread').slice(4), uGran0: v('gran').slice(0, 4), uGran1: v('gran').slice(4) };
     for (let i = 0; i < n; i++) {
-      this.#run('flux', this.q, { W: this.a.tex[0], P, uRough: pap.rough, uFlow: 0.2, uTilt: this.tilt, uDim }, this.rect);
+      this.#run('flux', this.q, { W: this.a.tex[0], P, uRough: pap.rough, uFlow: 0.2, uTilt: this.tilt, uIn }, this.rect);
       this.#run('step', this.b, { ...this.#state(this.a), ...fixed }, this.rect); this.#swap();
     }
   }
@@ -119,13 +121,14 @@ export class Sim {
   // ---- undo: also brings back how wet the paper was --------------------------------------------------------------
   save() {
     const t = this.pool.pop() || (this.saved.length >= UNDO ? this.saved.shift() : this.#target(5, this.gl.RGBA16F));
-    this.#run('copy', t, this.#state(this.a)); t.rect = this.rect && [...this.rect]; this.saved.push(t);
+    this.#copyTo(t); this.saved.push(t);
   }
-  undo() {
-    const t = this.saved.pop(); if (!t) return false;
-    for (const to of [this.a, this.b]) this.#run('copy', to, this.#state(t));
-    this.rect = t.rect; this.pool.push(t); this.fence = null; this.probeNow(); return true;
-  }
+  undo() { const t = this.saved.pop(); if (!t) return false; this.#copyFrom(t); this.pool.push(t); return true; }
+  #copyTo(t) { this.#run('copy', t, this.#state(this.a)); t.rect = this.rect && [...this.rect]; }
+  #copyFrom(t) { for (const to of [this.a, this.b]) this.#run('copy', to, this.#state(t)); this.rect = t.rect && [...t.rect]; this.fence = null; this.probeNow(); }
+  /** One bookmark, for the steps of a painting: `keep` marks the sheet as it is now, `back` returns to it as often as you like. Undo cannot reach past either. */
+  keep() { this.pool.push(...this.saved.splice(0)); this.#copyTo(this.kept ||= this.#target(5, this.gl.RGBA16F)); }
+  back() { this.pool.push(...this.saved.splice(0)); this.#copyFrom(this.kept); }
 
   // ---- reading the sheet ----------------------------------------------------------------------------------------
   #probe() { this.#run('probe', this.probeT, { W: this.a.tex[0] }); }

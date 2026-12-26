@@ -1,7 +1,7 @@
 // Uses the page like a person: mouse, keyboard, lessons, a phone. The judging itself is tested by lessons.mjs.
 //
 //   npm run check                          all parts, side by side
-//   npm run check -- --only=desk,phone     some parts: desk, lesson, examples, phone
+//   npm run check -- --only=desk,phone     some parts: desk, lesson, examples, painting, paintings, lake, phone
 //
 // Pictures go to tools/out/page_*.png.
 import fs from 'node:fs';
@@ -50,10 +50,60 @@ const PARTS = {
     }
     await page.click('[data-lesson="strength"]'); await page.click('#watch'); await page.waitForFunction(() => !lab.S.demo, null, { timeout: 30000 }).catch(() => must(false, 'the example does not end')); must((await page.textContent('#note')).startsWith('Your turn'), 'no hint after the example'); await shoot('after_example');
   },
+  // one practice painting: every step from Start to the finished picture. The first step goes by mouse, the others are painted by the example's hand
+  async painting({ page, must, drag, ink, shoot }) {
+    const text = (s) => page.textContent(s), quick = () => page.evaluate(() => { for (const y of lab.PAINTINGS[lab.S.id].steps[lab.S.step].demo(lab.hand)) lab.studio.tick(y === 'wait' ? 8 : 2); lab.hand.at = null; lab.studio.level(false); lab.sim.probeNow(); lab.sync(); });
+    const checkStep = async () => { await page.click('#check'); await page.waitForSelector('#result:not([hidden])', { timeout: 30000 }); return Number(await text('.score b')); };
+    // the sum over many cells: a step adds hundreds; going back is exact to about 1
+    const paper = () => page.evaluate(() => { const px = lab.sim.readColour(); let t = 0; for (let i = 0; i < px.length; i += 101) t += px[i]; return t; });
+    await page.click('[data-lesson="hills"]'); must(await page.locator('#lSteps li').count() === 5 && await page.locator('#lUses .go').count() >= 5, 'the overview is not complete'); must(await page.locator('#guides .tape').count() === 1 && await page.locator('#guides .pencil').count() === 6, 'no tape or pencil lines');
+    must(await page.waitForFunction(() => document.querySelector('#lPic img').naturalWidth === 640, null, { timeout: 5000 }).then(() => true, () => false), 'the picture of the finished painting does not load'); await shoot('painting_overview');
+    await page.click('#start'); must((await text('#lTag')).includes('step 1 of 5') && await text('#start') === 'Start this step', 'the first step did not open'); must(await page.isHidden('#check'), 'Check is offered before the step has started');
+    await page.click('#start'); await page.click('#tilt'); await page.evaluate(() => { lab.S.hold = false; });
+    for (let i = 0; i < 9; i++) { if (i === 4) await page.click('#ready button:nth-child(2)'); if (i < 4) await page.locator('#sStrength').fill((0.58 - i * 0.12).toFixed(2)); await drag([[30, 90 + i * 74], [994, 90 + i * 74]], 24); } await shoot('painting_step');
+    const first = await checkStep(); console.log(`  painting: mouse-painted sky scored ${first}`); must(first >= 80, `a good sky scored ${first}`); must(await page.locator('#result .dots').count() === 0, 'a single step shows dots'); await shoot('painting_checked'); must(await page.evaluate(() => { const r = document.querySelector('#tray').getBoundingClientRect(); return r.bottom <= innerHeight + 1; }), 'the brushes and paints run off the bottom of the window');
+    const before = await paper(); await page.click('#result .actions button:nth-child(1)'); must(await text('#lTitle') === 'Far hills' && await page.locator('#guides .pencil').count() === 6, 'the second step did not open'); must(await page.isDisabled('#undo'), 'Undo reaches back into the step before');
+    // the example of a step paints on the person's own sheet, and gives it back
+    await page.click('#watch'); await page.waitForTimeout(900); must(await page.evaluate(() => lab.sim.active), 'the example of a step does not paint'); await page.click('#watch'); await page.click('#start'); must(Math.abs(await paper() - before) < 8, 'after the example the sheet is not as it was'); must(!await page.evaluate(() => lab.S.helped), 'watching before painting counted as help');
+    await page.keyboard.press('b'); must(await page.evaluate(() => lab.studio.brush.tool) === 'water', 'key B does not take the next ready brush'); await page.keyboard.press('b');
+    await quick(); must(await checkStep() >= 80, 'the far hills scored too low'); await page.click('#result .actions button:nth-child(2)'); must(Math.abs(await paper() - before) < 8, 'Do this step again did not take the step back'); must(await page.evaluate(() => lab.S.helped), 'repeating a step does not count as help');
+    for (let i = 1; i < 5; i++) { await quick(); const s = await checkStep(); must(s >= 80, `step ${i + 1} scored ${s}`); if (i < 4) { await page.click('#result .actions button:nth-child(1)'); await page.click('#start'); } }
+    await page.click('#back'); must(await page.isVisible('#ask'), 'a painting is thrown away without asking'); await page.click('#ask [value="cancel"]');
+    await page.click('#result .actions button:nth-child(1)'); must(await page.locator('#guides > *').count() === 0, 'tape or pencil is left on the finished painting'); must(await page.locator('#result .part').count() === 5 && await page.evaluate(() => lab.progress.hills?.dots) === 1, 'the finished painting did not fill a dot'); await shoot('painting_done');
+    await page.click('#back'); await page.click('#ask [value="go"]'); await page.waitForSelector('#path:not([hidden])').catch(() => {}); must(await page.isVisible('#path') && await ink() === 0, 'the sheet is not empty after leaving'); must(await page.locator('[data-lesson="hills"] .dots i.on').count() === 1, 'the path does not show the dot'); must(await page.isHidden('#ready'), 'ready brushes are left on the desk');
+    // free painting must not be under tape any more
+    await drag([[4, 4], [60, 30]]); must(await page.evaluate(() => lab.sim.wetAt(20, 12).film) > 0.1, 'the tape is still on the free sheet');
+    // the whole example, from the overview
+    await page.evaluate(() => lab.studio.newSheet('cold')); await page.click('[data-lesson="hills"]'); await page.click('#watch'); await page.waitForFunction(() => lab.S.caption.includes('step 2'), null, { timeout: 40000 }).catch(() => must(false, 'the whole example does not reach step 2')); await page.click('#watch'); must(await text('#start') === 'Start painting', 'the example cannot be stopped');
+  },
+  // all paintings: from easy to hard on the path, and each one opens complete
+  async paintings({ page, must, shoot }) {
+    const all = await page.evaluate(() => Object.entries(lab.PAINTINGS).map(([id, P]) => ({ id, title: P.title, level: P.level, lines: P.lines.length, steps: P.steps.map((s) => ({ title: s.title, brushes: s.brushes.length, text: s.do.length >= 3 && s.look.length > 20 && s.faults.length >= 2 })) })));
+    const shown = await page.locator('#levels [data-lesson]').evaluateAll((b) => b.map((e) => [e.dataset.lesson, e.textContent])), last = shown.slice(-all.length); must(last.map((e) => e[0]).join() === all.map((P) => P.id).join(), `the path shows the paintings as ${last.map((e) => e[0])}`); must(all.map((P) => P.level).join() === 'Easy,Medium,Hard,Very hard', 'the paintings do not go from easy to hard'); await page.locator('[data-lesson="lake"]').scrollIntoViewIfNeeded(); await shoot('path');
+    for (const [i, P] of all.entries()) {
+      must(last[i]?.[1].includes(`${P.level}, ${P.steps.length} steps`), `${P.id}: the path does not show how hard it is`); await page.click(`[data-lesson="${P.id}"]`);
+      must(await page.textContent('#lTitle') === P.title && (await page.textContent('#lTag')).includes(P.level) && await page.locator('#lSteps li').count() === P.steps.length && (await page.textContent('#lReal')).length > 40, `${P.id}: the overview is not complete`); must(await page.locator('#guides .pencil').count() === P.lines, `${P.id}: pencil lines are missing`);
+      const bad = await page.evaluate(async ([id, n]) => { const out = []; for (let i = 1; i <= n; i++) { const m = new Image(); m.src = `img/${id}-${i}.jpg`; await m.decode().catch(() => {}); if (m.naturalWidth !== 640) out.push(i); } return out; }, [P.id, P.steps.length]); must(!bad.length, `${P.id}: no picture of step ${bad}`); await page.waitForTimeout(150); await shoot(`overview_${P.id}`);
+      P.steps.forEach((s) => must(s.text, `${P.id}, ${s.title}: text is missing`)); await page.click('#start'); must(await page.textContent('#lTitle') === P.steps[0].title && await page.locator('#ready button').count() === P.steps[0].brushes, `${P.id}: the first step did not open`); await shoot(`step_${P.id}`);
+      await page.click('#back'); if (await page.isVisible('#ask')) await page.click('#ask [value="go"]'); await page.waitForSelector('#path:not([hidden])');
+    }
+  },
+  // the hard painting from start to finish, painted by the example's hand. It is the only one with a step that takes paint away
+  async lake({ page, must, shoot }) {
+    await page.click('[data-lesson="lake"]'); await page.click('#start'); const n = await page.evaluate(() => lab.PAINTINGS.lake.steps.length);
+    for (let i = 0; i < n; i++) {
+      await page.click('#start'); must(await page.locator('#ready button[aria-pressed="true"]').count() === 1, `lake, step ${i + 1}: the first ready brush is not in the hand`);
+      await page.evaluate(() => { for (const y of lab.PAINTINGS.lake.steps[lab.S.step].demo(lab.hand)) lab.studio.tick(y === 'wait' ? 8 : 2); lab.hand.at = null; lab.sim.probeNow(); lab.sync(); });
+      await page.click('#check'); await page.waitForSelector('#result:not([hidden])', { timeout: 30000 }); const s = Number(await page.textContent('.score b')); must(s >= 80, `lake, step ${i + 1} scored ${s}`); if (i === 3) await shoot('lake_lifted'); await page.click('#result .actions button:nth-child(1)');
+    }
+    must(await page.locator('#result .part').count() === n && await page.evaluate(() => lab.progress.lake?.dots) === 1, 'the finished lake did not fill a dot'); await shoot('lake_done');
+  },
   async phone({ page, must, ink, shoot }) {
     const wide = await page.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).map((e) => e.id || e.className || e.tagName).slice(0, 5).join(', ')); must(!wide, `too wide for a phone: ${wide}`); await shoot('phone');
     await page.locator('[data-lesson="wetwet"]').click(); await page.click('#start'); const b = await page.locator('#paint').boundingBox(); must(b.y >= 0 && b.y + b.height < 844 && b.width > 300, 'the paper is not in view after Start');
     await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(200); must(await ink() > 0, 'a finger tap leaves no paint'); await page.waitForTimeout(100); await shoot('phone_lesson');
+    await page.click('#back'); await page.click('[data-lesson="hills"]'); await page.click('#start'); const t = await page.locator('#lTitle').boundingBox(); must(t.y >= 0 && t.y < 300, 'the text of the step is not in view'); const w = await page.evaluate(() => document.documentElement.scrollWidth); must(w <= 390, `the painting is ${w} wide on a phone`);
+    await page.click('#start'); const p = await page.locator('#paint').boundingBox(); must(p.y >= 0 && p.y + p.height < 844, 'the paper is not in view after Start this step'); must(await page.isVisible('#ready'), 'no ready brushes on a phone'); await shoot('phone_painting');
   },
 };
 
